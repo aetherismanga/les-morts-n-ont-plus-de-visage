@@ -600,7 +600,7 @@ body.immersive-fallback .page.text-flow-page{
 
 
 /* Resume bar removed: give the recovered vertical space to the book */
-#resumeBanner{display:none!important}
+#resumeBanner:not(.show){display:none!important}
 @media (orientation:portrait) and (max-width:900px){
   .stage{padding-top:8px!important}
 }
