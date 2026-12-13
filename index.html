@@ -1423,7 +1423,16 @@ body.on-cover #pageCounter{display:none!important}
   </div>
 </aside><aside class="drawer" id="audioDrawer" aria-label="Lecture vocale">
   <div class="drawer-head"><h2>Lecture vocale</h2><button class="close-btn" data-close>×</button></div>
-  <div class="drawer-body"><div class="audio-controls">
+  <div class="drawer-body">
+  <div class="audio-controls" id="mortsNarration" hidden style="display:none">
+    <strong>Narration de synthèse</strong>
+    <div class="audio-setting"><label for="fullNarrationChapter">Chapitre</label><select id="fullNarrationChapter"></select></div>
+    <div class="audio-setting"><label for="fullNarrationVoice">Voix</label><select id="fullNarrationVoice"></select></div>
+    <audio id="fullNarrationAudio" controls preload="metadata" style="width:100%;max-width:100%" aria-label="Narration de synthèse"></audio>
+    <div class="audio-main"><button class="primary" type="button" id="fullNarrationFromPage">Lire depuis ici</button><button type="button" id="fullNarrationStop">Arrêter</button></div>
+    <div class="audio-status" id="fullNarrationStatus" role="status"></div>
+  </div>
+  <div class="audio-controls" id="mortsLegacy">
     <div class="audio-main"><button type="button" class="primary" id="audioPlay">▶ Lire depuis ici</button><button type="button" id="audioStop">■ Arrêter</button></div>
     <div class="audio-setting"><label for="hdNarrator">Narrateur</label><select id="hdNarrator"><option value="upmc">♀ Jessica</option><option value="siwis">♀ Siwis</option><option value="tom">♂ Tom</option></select></div>
     <div class="audio-row"><button type="button" id="voiceTest">▶ Tester la voix</button></div>
@@ -2026,11 +2035,27 @@ body.on-cover #pageCounter{display:none!important}
     const trigger=e.target.closest('[data-evidence]');if(trigger){e.preventDefault();openEvidence(trigger.dataset.evidence);return;}
     const revisit=e.target.closest('[data-evidence-open]');if(revisit){e.preventDefault();openEvidence(revisit.dataset.evidence);}
   });$('evidenceClose').addEventListener('click',closeEvidence);$('evidenceModal').addEventListener('click',e=>{if(e.target===$('evidenceModal'))closeEvidence();});
-  $('chaptersBtn').addEventListener('click',()=>openDrawer('chaptersDrawer'));$('lexiconBtn').addEventListener('click',()=>openDrawer('lexiconDrawer'));$('indicesBtn').addEventListener('click',()=>openDrawer('indicesDrawer'));$('audioBtn').addEventListener('click',()=>{openDrawer('audioDrawer');setTimeout(async()=>{const ok=await refreshHdVoiceState();if(!ok)installHdVoices();},80);});$('settingsBtn').addEventListener('click',()=>openDrawer('settingsDrawer'));
+  window.tmfMortsNarration={
+    paragraphs:i=>sections[i]?.paragraphs.flatMap((p,j)=>p.trim()?[j]:[])||[],
+    current:anchorFromCurrent,
+    sync:syncNarrationPage,
+    clear:clearNarrationHighlight,
+    stopLegacy:()=>{if(narration.active)stopNarration(false);if(hdAudio){hdAudio.pause();hdAudio=null;}},
+    duck:duckMusic
+  }
+  let narrationLoader=import('./morts-narration.mjs').then(mod=>mod.activate(window.tmfMortsNarration)).catch(()=>null);
+  async function openNarrationDrawer(){
+    openDrawer('audioDrawer');
+    const modern=window.tmfMortsAudio||await narrationLoader;
+    if(modern){modern.open();return;}
+    narrationLoader=null;
+    const ok=await refreshHdVoiceState();if(!ok)installHdVoices();
+  }
+  $('chaptersBtn').addEventListener('click',()=>openDrawer('chaptersDrawer'));$('lexiconBtn').addEventListener('click',()=>openDrawer('lexiconDrawer'));$('indicesBtn').addEventListener('click',()=>openDrawer('indicesDrawer'));$('audioBtn').addEventListener('click',openNarrationDrawer);$('settingsBtn').addEventListener('click',()=>openDrawer('settingsDrawer'));
   $('notifyClose').addEventListener('click',()=>{$('notifyModal').classList.remove('open');$('notifyModal').setAttribute('aria-hidden','true');});
   $('notifyModal').addEventListener('click',e=>{if(e.target===$('notifyModal'))$('notifyClose').click();});
   $('notifySave').addEventListener('click',()=>{const name=$('notifyName').value.trim(),contact=$('notifyContact').value.trim(),consent=$('notifyConsent').checked;if(!name||!contact){showToast('Indiquez votre prénom ou pseudo et votre contact');return;}if(!consent){showToast('Votre accord est nécessaire pour vous inscrire');return;}localStorage.setItem('scribe.release.subscription',JSON.stringify({name,contact,consent:true,updatedAt:new Date().toISOString()}));$('notifyModal').classList.remove('open');$('notifyModal').setAttribute('aria-hidden','true');showToast('Inscription enregistrée');});
-  $('fullscreenBtn').addEventListener('click',toggleFullscreen);$('fsExitBtn').addEventListener('click',leaveFullscreen);$('fsAudioToggle').addEventListener('click',()=>{if(narration.active)toggleNarrationPause();else startNarration();});$('musicToggle').addEventListener('click',toggleMusic);$('fsMusicToggle').addEventListener('click',toggleMusic);$('musicVolume').value=String(Math.round(musicVolume*100));$('musicVolumeValue').textContent=String(Math.round(musicVolume*100));$('musicVolume').addEventListener('input',e=>{musicVolume=Math.max(0,Math.min(1,Number(e.target.value)/100));$('musicVolumeValue').textContent=e.target.value;localStorage.setItem(STORAGE.musicVolume,String(musicVolume));setMusicLevel();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&musicEnabled)localStorage.setItem(STORAGE.musicTime,String(ambienceAudio.currentTime));if(!document.hidden)scheduleLayout();});
+  $('fullscreenBtn').addEventListener('click',toggleFullscreen);$('fsExitBtn').addEventListener('click',leaveFullscreen);$('fsAudioToggle').addEventListener('click',()=>{if(window.tmfMortsAudio||narrationLoader){if(narration.active)toggleNarrationPause();else openNarrationDrawer();}else if(narration.active)toggleNarrationPause();else startNarration();});$('musicToggle').addEventListener('click',toggleMusic);$('fsMusicToggle').addEventListener('click',toggleMusic);$('musicVolume').value=String(Math.round(musicVolume*100));$('musicVolumeValue').textContent=String(Math.round(musicVolume*100));$('musicVolume').addEventListener('input',e=>{musicVolume=Math.max(0,Math.min(1,Number(e.target.value)/100));$('musicVolumeValue').textContent=e.target.value;localStorage.setItem(STORAGE.musicVolume,String(musicVolume));setMusicLevel();});document.addEventListener('visibilitychange',()=>{if(document.hidden&&musicEnabled)localStorage.setItem(STORAGE.musicTime,String(ambienceAudio.currentTime));if(!document.hidden)scheduleLayout();});
   $('fsPrevEdge').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();prev();});
   document.addEventListener('onfullscreenchange' in document?'fullscreenchange':'webkitfullscreenchange',onFullscreenChange);
   $('backdrop').addEventListener('click',closeDrawers);document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeDrawers));

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'les-morts-v2-layout-47';
+const CACHE_NAME = 'les-morts-v2-layout-48';
 const CORE = [
   './',
   './index.html',
